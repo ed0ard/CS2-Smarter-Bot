@@ -6,7 +6,6 @@ namespace BotState;
 public partial class BotState
 {
 
-    private const float HurtRevealSeconds = 0.8f;
     private const float DefuseRevealSeconds = 1.5f;
     private const float DefuseHiddenSeconds = 3.5f;
 
@@ -17,7 +16,7 @@ public partial class BotState
 
     private readonly Dictionary<int, float> _revealUntil = new();
     //---------------------------------------------------------------------------------------
-    // Reveals whoever hurt a Bot to every Bot through smoke for 1 second.
+    // Reveals whoever hurt a Bot to every Bot through smoke.
     // Further damage from the same source only pushes the window out. Windows never stack.
     private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo _)
     {
@@ -32,7 +31,8 @@ public partial class BotState
             if (attacker == null || !attacker.IsValid || attacker.Slot == victim.Slot)
                 return HookResult.Continue;
 
-            RevealThroughSmoke(attacker.Slot, HurtRevealSeconds);
+            float seconds = _activeDifficulty?.Settings.HurtRevealSec ?? 0.8f;
+            if (seconds > 0) RevealThroughSmoke(attacker.Slot, seconds);
         }
         catch { }
         return HookResult.Continue;

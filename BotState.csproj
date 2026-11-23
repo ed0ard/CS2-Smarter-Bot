@@ -19,9 +19,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="presets.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <_DifficultyLevel Include="Low;Medium;High" Link="difficulty/%(Identity)/botprofile.db" />
     <Content Include="@(_DifficultyLevel->'$(BotDifficultyProfilesDir)/%(Identity)/botprofile.db')"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(BotDifficultyProfilesDir)/**/*.db" Exclude="@(_DifficultyLevel->'$(BotDifficultyProfilesDir)/%(Identity)/botprofile.db')"
+             Link="difficulty/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

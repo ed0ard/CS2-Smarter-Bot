@@ -1,0 +1,20 @@
+// profile: absolute path or relative to the plugin folder.
+// flashScale: flash avoidance multiplier (1 = unchanged, 0 = off).
+// hurtRevealSec: attacker reveal time in seconds (0 = off).
+{
+  "low": {
+    "profile": "difficulty/Low/botprofile.db",
+    "flashScale": 1.0,
+    "hurtRevealSec": 0.8
+  },
+  "medium": {
+    "profile": "difficulty/Medium/botprofile.db",
+    "flashScale": 1.0,
+    "hurtRevealSec": 0.8
+  },
+  "high": {
+    "profile": "difficulty/High/botprofile.db",
+    "flashScale": 1.0,
+    "hurtRevealSec": 0.8
+  }
+}

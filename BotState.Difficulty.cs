@@ -8,10 +8,10 @@ namespace BotState;
 
 public partial class BotState
 {
-    private sealed record Difficulty(string Name, Func<object, int, bool> Apply);
+    private sealed record Difficulty(Preset Settings, Func<object, int, bool> Apply);
 
     private const string DifficultyCommand = "bot_preset";
-    private const string DifficultyUsage = DifficultyCommand + " [low|medium|high]";
+    private const string DifficultyUsage = DifficultyCommand + " [preset]";
     private Difficulty? _activeDifficulty;
     private Difficulty? _pendingDifficulty;
     private readonly Dictionary<uint, CCSPlayerController> _difficultySpawns = [];
@@ -26,26 +26,25 @@ public partial class BotState
             return;
         }
 
-        string? level = command.GetArg(1).ToLowerInvariant() switch { "low" => "Low", "medium" => "Medium", "high" => "High", _ => null };
-        if (command.ArgCount != 2 || level == null)
+        if (command.ArgCount != 2)
         {
             Server.PrintToConsole($"[Smarter-Bot] Usage: {DifficultyUsage}");
             return;
         }
-        if (GetDifficultyController() == null)
-        {
-            Server.PrintToConsole("[Smarter-Bot] BotController unavailable");
-            return;
-        }
-
+        string level = command.GetArg(1);
         try
         {
-            string path = Path.Combine(ModuleDirectory, "difficulty", level, "botprofile.db");
-            _pendingDifficulty = new(level, BotControllerBridge.LoadDifficulty(path));
+            var preset = Presets.Load(ModuleDirectory, level);
+            if (GetDifficultyController() == null)
+            {
+                Server.PrintToConsole("[Smarter-Bot] BotController unavailable");
+                return;
+            }
+            _pendingDifficulty = new(preset, BotControllerBridge.LoadDifficulty(preset.ProfilePath));
             PrintDifficulty();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException
-            or TypeLoadException or MissingMemberException)
+            or System.Text.Json.JsonException or TypeLoadException or MissingMemberException)
         {
             Server.PrintToConsole($"[Smarter-Bot] Cannot load {level}: {ex.Message}");
         }
@@ -69,8 +68,18 @@ public partial class BotState
 
     private void PrintDifficulty()
     {
-        string pending = _pendingDifficulty is { } next ? $" -> {next.Name}" : "";
-        Server.PrintToConsole($"[Smarter-Bot] {DifficultyCommand} = {_activeDifficulty?.Name ?? "none"}{pending}");
+        string pending = _pendingDifficulty is { } next ? $" -> {next.Settings.Name}" : "";
+        Server.PrintToConsole($"[Smarter-Bot] {DifficultyCommand} = {_activeDifficulty?.Settings.Name ?? "none"}{pending}");
+    }
+
+    private double FlashAvoidanceChance(float msLeft)
+    {
+        double chance = msLeft <= 150f ? 0.05
+                      : msLeft <= 250f ? 0.20
+                      : msLeft <= 400f ? 0.50
+                      : msLeft <= 600f ? 0.90
+                      : 0.95;
+        return Math.Min(1.0, chance * (_activeDifficulty?.Settings.FlashScale ?? 1f));
     }
 
     private void StartDifficultyRound()
@@ -103,7 +112,7 @@ public partial class BotState
                 if (player.IsBot && !player.IsHLTV && (api == null || !difficulty.Apply(api, player.Slot)))
                     skipped++;
             if (skipped != 0)
-                Logger.LogWarning("[Smarter-Bot] {Difficulty} not applied to {Count} bots.", difficulty.Name, skipped);
+                Logger.LogWarning("[Smarter-Bot] {Difficulty} not applied to {Count} bots.", difficulty.Settings.Name, skipped);
         }
         catch (Exception ex) when (ex is TypeLoadException or MissingMemberException)
         {

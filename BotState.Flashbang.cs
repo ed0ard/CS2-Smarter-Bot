@@ -450,13 +450,8 @@ public partial class BotState
                 rolled.Add(fidx);
 
                 float msLeft = (detonateAt - now) * 1000f;
-                double prob = msLeft <= 150f ? 0.05
-                            : msLeft <= 250f ? 0.20
-                            : msLeft <= 400f ? 0.50
-                            : msLeft <= 600f ? 0.90
-                            : 0.95;
-
-                bool avoided = _random.NextDouble() <= prob;
+                double prob = FlashAvoidanceChance(msLeft);
+                bool avoided = _random.NextDouble() < prob;
 
                 _flashDecisions[key] = new FlashDecision
                 {
