@@ -35,7 +35,7 @@ public partial class BotState
         try
         {
             var preset = Presets.Load(ModuleDirectory, level);
-            if (GetDifficultyController() == null)
+            if (GetBotController() == null)
             {
                 Server.PrintToConsole("[Smarter-Bot] BotController unavailable");
                 return;
@@ -48,22 +48,6 @@ public partial class BotState
         {
             Server.PrintToConsole($"[Smarter-Bot] Cannot load {level}: {ex.Message}");
         }
-    }
-
-    private static object? GetDifficultyController()
-    {
-        try { return BotControllerBridge.TryGet(); }
-        catch (Exception ex) when (ex is KeyNotFoundException or FileNotFoundException or FileLoadException
-            or TypeLoadException or TypeInitializationException) { return null; }
-    }
-
-    private static IEnumerable<CCSPlayerController> GetDifficultyPlayers()
-    {
-        // Server.MaxPlayers can cache the menu's one-player limit.
-        int maxPlayers = NativeAPI.GetMaxClients();
-        for (int slot = 0; slot < maxPlayers; slot++)
-            if (Utilities.GetPlayerFromSlot(slot) is { IsValid: true, Connected: PlayerConnectedState.Connected } player)
-                yield return player;
     }
 
     private void PrintDifficulty()
@@ -105,8 +89,8 @@ public partial class BotState
         try
         {
             if (_activeDifficulty is not { } difficulty) return;
-            var api = GetDifficultyController();
-            var players = _allBotsQueued ? GetDifficultyPlayers() : _difficultySpawns.Values.Where(p => p.IsValid);
+            var api = GetBotController();
+            var players = _allBotsQueued ? GetConnectedPlayers() : _difficultySpawns.Values.Where(p => p.IsValid);
             int skipped = 0;
             foreach (var player in players)
                 if (player.IsBot && !player.IsHLTV && (api == null || !difficulty.Apply(api, player.Slot)))
