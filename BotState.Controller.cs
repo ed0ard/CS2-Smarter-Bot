@@ -64,6 +64,22 @@ public partial class BotState
                 .CancelUsercmdSuppression(slot, suppressionId);
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static long Move(object api, int slot, long id, float forward, float left)
+        {
+            var controller = (BotControllerApi.IBotControllerApi)api;
+            if (id <= 0) return controller.StartUsercmdMovement(slot, forward, left);
+            return controller.UpdateUsercmdMovement(slot, id, forward, left) ? id : 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void ReleaseMove(object api, int slot, long id)
+            => ((BotControllerApi.IBotControllerApi)api).CancelUsercmdMovement(slot, id);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void ReleaseDuck(object api, int slot, long id)
+            => ((BotControllerApi.IBotControllerApi)api).CancelUsercmdInjection(slot, id);
+
         // Applies the knife-slot weapon lock to one Bot
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static bool LockKnife(object api, int slot)

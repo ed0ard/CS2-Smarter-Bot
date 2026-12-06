@@ -19,6 +19,9 @@ public partial class BotState
         InitializeFovPatches();
         LoadCustomFov();
         RegisterListener<Listeners.OnMapEnd>(ClearFovObservers);
+        RegisterListener<Listeners.OnMapEnd>(ResetAllLcs);
+        RegisterListener<Listeners.OnClientDisconnect>(ResetLcs);
+        RegisterEventHandler<EventRoundEnd>((_, _) => { ResetAllLcs(); _lcsRoundOver = true; return HookResult.Continue; });
         RegisterEventHandler<EventRoundStart>(OnRoundStart);
         RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
         RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn);
@@ -51,6 +54,7 @@ public partial class BotState
     public override void OnAllPluginsLoaded(bool hotReload)
     {
         _scratchEye = new Vector();
+        _replayOwns = ReplayOwnership.Resolve();
         try { _botController = BotControllerBridge.TryGet(); } catch { _botController = null; }
         if (_botController == null)
             Console.WriteLine("[Smarter-Bot] BotController API not available");
@@ -59,6 +63,7 @@ public partial class BotState
     // Restores plugin-owned state before the plugin unloads
     public override void Unload(bool hotReload)
     {
+        ResetAllLcs();
         _customFov?.Dispose(); _customFov = null;
         ClearFovObservers();
         ClearFlashEntities();
@@ -81,6 +86,8 @@ public partial class BotState
         if (player == null || !player.IsValid || !player.IsBot)
             return HookResult.Continue;
 
+        _resumeAfter.Remove(player.Slot);
+        _flashBlindUntil.Remove((int)player.Index);
         Server.NextFrame(() =>
         {
             if (player == null || !player.IsValid) return;
@@ -115,6 +122,8 @@ public partial class BotState
 
         ResetMovementRoundState();
         ResetCombatRoundState();
+        ResetAllLcs();
+        _lcsRoundOver = false;
         ResetWeaponsRoundState();
         ResetBombRoundState();
         ResetFlashbangRoundState();
@@ -124,6 +133,13 @@ public partial class BotState
     // Detects elimination while explicitly excluding the current death victim
     private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
+        if (@event.Userid is { IsValid: true } dead)
+        {
+            ResetLcs(dead.Slot);
+            uint target = dead.PlayerPawn.Raw;
+            foreach (var (slot, contact) in _contacts)
+                if (contact.Trail.Target != 0 && contact.Trail.Target == target) ReleaseLcs(slot, contact);
+        }
         // Deathmatch is free-for-all even though the engine still reports
         // temporary T/CT team numbers. Do not treat the last bot on one side
         // as a round elimination and lock the other bots to their knives.

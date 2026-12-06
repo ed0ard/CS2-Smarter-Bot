@@ -1,3 +1,4 @@
+using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using System;
@@ -10,8 +11,23 @@ public partial class BotState
 
     private readonly HashSet<int> _hasFiredThisAttack = new();
     private readonly Dictionary<int, bool> _prevIsAttacking = new();
+    private Func<int, bool>? _replayOwns;
+    private readonly Dictionary<int, (uint Pawn, float Time)> _resumeAfter = new();
 
-    // Records sniper shots, applies counter-strafe, and rolls combat crouching.
+    private bool CombatBlocked(int slot, int idx, CCSPlayerPawn pawn, float now)
+        => _replayOwns?.Invoke(slot) == true || pawn.BlindUntilTime > now || InCommittedBlind(idx, now)
+            || (_botController != null && BotControllerBridge.IsViewControlled(_botController, slot));
+
+    private void SuspendCombat(int slot, int idx, CCSPlayerPawn pawn, float now)
+    {
+        ResetLcs(slot);
+        _hasFiredThisAttack.Remove(idx);
+        _prevIsAttacking.Remove(idx);
+        _lastLateralDir.Remove(idx);
+        _resumeAfter[slot] = (pawn.EntityHandle.Raw, now);
+    }
+
+    // Keep AWP peek behavior separate from movement input for other guns.
     private HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
     {
         var shooter = @event.Userid;
@@ -23,53 +39,39 @@ public partial class BotState
 
         var bot = pawn.Bot;
         if (bot == null) return HookResult.Continue;
-        // Sniper Peek
-        _hasFiredThisAttack.Add(idx);
+        if (shooter.ControllingBot || shooter.HasBeenControlledByPlayerThisRound || !shooter.PawnIsAlive)
+            return HookResult.Continue;
 
-        // Counter-strafe on fire
-        bool cachedInAir = _cachedInAir.GetValueOrDefault(idx, false);
-        bool cachedNearLadder = _cachedNearLadder.GetValueOrDefault(idx, false);
-        if (!cachedInAir && !cachedNearLadder)
+        if (CombatBlocked(shooter.Slot, idx, pawn, Server.CurrentTime)) return HookResult.Continue;
+        string? weapon = pawn.WeaponServices?.ActiveWeapon.Value?.DesignerName;
+        if (weapon == "weapon_awp")
         {
-            string? wpnFire = pawn.WeaponServices?.ActiveWeapon?.Value?.DesignerName;
-            if (wpnFire is not (null or "weapon_knife" or "weapon_taser"))
+            _hasFiredThisAttack.Add(idx);
+            if (!_cachedInAir.GetValueOrDefault(idx) && !_cachedNearLadder.GetValueOrDefault(idx))
             {
-                float vx = pawn.AbsVelocity.X;
-                float vy = pawn.AbsVelocity.Y;
-                float speed2D = MathF.Sqrt(vx * vx + vy * vy);
-
-                if (wpnFire is "weapon_glock" or "weapon_hkp2000" or "weapon_p250"
-                            or "weapon_fiveseven" or "weapon_cz75a" or "weapon_tec9"
-                            or "weapon_mac10" or "weapon_mp9")
-                {
-                    if (speed2D > 70f)
-                    {
-                        float scale = 70f / speed2D;
-                        pawn.AbsVelocity.X = vx * scale;
-                        pawn.AbsVelocity.Y = vy * scale;
-                    }
-                }
-                else if (wpnFire is "weapon_usp_silencer" or "weapon_deagle"
-                                or "weapon_ssg08" or "weapon_awp"
-                                or "weapon_scar20" or "weapon_g3sg1"
-                                or "weapon_galilar" or "weapon_ak47" or "weapon_sg556"
-                                or "weapon_famas" or "weapon_m4a1" or "weapon_m4a1_silencer"
-                                or "weapon_aug" or "weapon_m249" or "weapon_negev")
-                {
-                    if (speed2D > 0f)
-                    {
-                        pawn.AbsVelocity.X = 0f;
-                        pawn.AbsVelocity.Y = 0f;
-                    }
-                }
-                // Other weapons: no speed change
+                pawn.AbsVelocity.X = 0f;
+                pawn.AbsVelocity.Y = 0f;
             }
         }
+        bool coordinated = weapon != "weapon_awp" && RecordLcsShot(shooter.Slot, pawn, bot);
 
         if (pawn.IsDefusing || !bot.IsAttacking) return HookResult.Continue;
+        CountdownTimer sneakTimer = bot.SneakTimer;
+
+        ref float sneakduration = ref sneakTimer.Duration;
+        sneakduration = 0.0f;
+
+        ref float sneaktimestamp = ref sneakTimer.Timestamp;
+        sneaktimestamp = 0.0f;
+
+        ref float sneaktimescale = ref sneakTimer.Timescale;
+        sneaktimescale = 1.0f;
+
+        if (coordinated) return HookResult.Continue;
+
         // Random combat crouch
         double crouchChance = 0.0;
-        string? wpn = pawn.WeaponServices?.ActiveWeapon?.Value?.DesignerName;
+        string? wpn = weapon;
         if (wpn is not (null or "weapon_knife" or "weapon_taser"))
         {
             if (wpn is "weapon_glock" or "weapon_hkp2000" or "weapon_p250" or "weapon_fiveseven")
@@ -102,17 +104,6 @@ public partial class BotState
         ref bool isCrouching = ref bot.IsCrouching;
         isCrouching = _random.NextDouble() < crouchChance;
 
-        CountdownTimer sneakTimer = bot.SneakTimer;
-
-        ref float sneakduration = ref sneakTimer.Duration;
-        sneakduration = 0.0f;
-
-        ref float sneaktimestamp = ref sneakTimer.Timestamp;
-        sneaktimestamp = 0.0f;
-
-        ref float sneaktimescale = ref sneakTimer.Timescale;
-        sneaktimescale = 1.0f;
-
         return HookResult.Continue;
     }
 
@@ -125,7 +116,7 @@ public partial class BotState
         if (curIsAttacking && _hasFiredThisAttack.Remove(idx))
         {
             string? wpn = pawn.WeaponServices?.ActiveWeapon?.Value?.DesignerName;
-            if (wpn == "weapon_awp" || wpn == "weapon_ssg08")
+            if (wpn == "weapon_awp")
             {
                 _lastLateralDir.TryGetValue(idx, out float lastDir);
                 if (lastDir != 0f)
@@ -150,9 +141,8 @@ public partial class BotState
             ref float inhibitLookAroundTimestamp = ref bot.InhibitLookAroundTimestamp;
             inhibitLookAroundTimestamp = 0f;
         }
-        //Test Alert! Can cause crash when bot_debug 1 !
-        ref bool isAimingAtEnemy = ref bot.IsAimingAtEnemy;
-        if (isAimingAtEnemy && !curIsAttacking)
+        if (bot.IsAimingAtEnemy && !curIsAttacking && bot.IsEnemyVisible
+            && bot.Enemy.Value is { IsValid: true, Health: > 0, LifeState: 0 })
         {
             bot.IsAttacking = true;
         }
@@ -187,6 +177,7 @@ public partial class BotState
     // Clears combat state owned by the completed round.
     private void ResetCombatRoundState()
     {
+        _resumeAfter.Clear();
         _lastLateralDir.Clear();
         _hasFiredThisAttack.Clear();
         _prevIsAttacking.Clear();
