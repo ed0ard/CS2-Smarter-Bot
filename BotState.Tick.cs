@@ -18,28 +18,46 @@ public partial class BotState
         {
             var player = Utilities.GetPlayerFromSlot(slot);
             if (player == null || !player.IsValid || !player.IsBot)
+            {
+                ResetLcs(slot);
                 continue;
+            }
 
             var pawn = player.PlayerPawn.Value;
-            if (pawn == null || !pawn.IsValid)
+            if (pawn == null || !pawn.IsValid || !player.PawnIsAlive || player.IsHLTV || pawn.Bot is not { } bot
+                || player.HasBeenControlledByPlayerThisRound || player.ControllingBot)
+            {
+                ResetLcs(slot);
                 continue;
-
-            var bot = pawn.Bot;
-            if (bot == null)
-                continue;
-            // In case the bot has been taken over
-            bool isTakenOver = player.HasBeenControlledByPlayerThisRound;
-            if (isTakenOver) continue;
+            }
 
             int idx = (int)player.Index;
             float now = Server.CurrentTime;
+            if (CombatBlocked(slot, idx, pawn, now))
+            {
+                SuspendCombat(slot, idx, pawn, now);
+                continue;
+            }
+            // A replay or a flash can leave aim flags and the last target intact.
+            // Wait for a new native engagement before taking over footwork again.
+            bool waiting = _resumeAfter.TryGetValue(slot, out var barrier);
+            if (waiting && (barrier.Pawn != pawn.EntityHandle.Raw ||
+                (bot.IsAttacking && bot.IsEnemyVisible && bot.LastSawEnemyTimestamp > barrier.Time
+                    && bot.Enemy.Value is { IsValid: true, Health: > 0, LifeState: 0 })))
+            {
+                _resumeAfter.Remove(slot);
+                waiting = false;
+            }
             InterruptReload(player, pawn, bot, now);
             // Door Stuck Fix
             bool inDoorCooldown = _doorEventCooldown.TryGetValue(idx, out float doorCooldownEnd) && now < doorCooldownEnd;
 
             UpdateBotBehavior(bot, now);
-            bool curIsAttacking = UpdateBotCombat(player, pawn, bot, idx);
-            if (!UpdateBotMovement(pawn, bot, idx, curIsAttacking, inDoorCooldown))
+            bool curIsAttacking = waiting ? bot.IsAttacking : UpdateBotCombat(player, pawn, bot, idx);
+            bool allowMovement = UpdateBotMovement(pawn, bot, idx, curIsAttacking, inDoorCooldown);
+            if (!waiting)
+                UpdateLcs(player, pawn, bot, now, allowMovement && !_cachedNearLadder.GetValueOrDefault(idx));
+            if (!allowMovement)
                 continue;
 
             RecoverStuckBot(player, pawn, bot, idx, now, curIsAttacking);
