@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="plugins/**/*.cs" />
     <PackageReference Include="CounterStrikeSharp.API" Version="1.0.378" />
   </ItemGroup>
 
