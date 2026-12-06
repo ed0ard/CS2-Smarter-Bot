@@ -1,0 +1,17 @@
+{
+  "enabled": false,
+  "travelEnabled": true,
+  "combatEnabled": true,
+  "recoilEnabled": true,
+  "travelTimeScale": 1,
+  "combatTimeScale": 1,
+  "maxSpeed": 1065.7,
+  "maxAcceleration": 20197.7,
+  "trackingSeconds": 0.109375,
+  "reacquireDegrees": 10.77,
+  "trackingLead": 0.75,
+  "recoilBlend": 1,
+  "recoilScale": 1,
+  "recoilSettleSeconds": 0.025,
+  "maxOverrideDegrees": 20
+}

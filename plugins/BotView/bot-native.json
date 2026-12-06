@@ -1,0 +1,21 @@
+{
+  "serverSha256": "45FDDE774C52DD04A1A65D669BD47D909FB993996C31577A60EEEE07F8601C28",
+  "build": "Windows x64 1.42.0.1 / revision 11268945 / 2026-11-23",
+  "entries": {
+    "look": {
+      "rva": "0x2e7eb0",
+      "expected": "405553564156488D6C24C14881ECD8000000488D0577FD4B0148C745A75D0000"
+    },
+    "setAngles": {
+      "rva": "0xd0a050",
+      "expected": "48897C242055488BEC4881EC80000000488BF9488D4DA0E8C4A5F0FFF20F1087"
+    }
+  },
+  "offsets": {
+    "pathActive": "0x4f74",
+    "fallbackActive": "0x4f9c",
+    "lookHookBytes": "0x6",
+    "setAnglesHookBytes": "0x5"
+  },
+  "aimPunch": "40 53 48 83 EC 20 48 8B 89 ? 0E 00 00 48 8B DA E8 ? ? ? ? 48 8B C3 48 83 C4 20 5B C3"
+}
